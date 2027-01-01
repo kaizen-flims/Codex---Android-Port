@@ -22,23 +22,41 @@
 </p>
 
 > [!NOTE]
-> **0.1.0 alpha · Android 10+** — Experimental, locally signed test builds. [Build and verify the APK](./BUILD.md).
+> **0.2.0 preview · Android 10+** — Experimental, locally signed test builds. [Build and verify the APK](./BUILD.md).
 
 ## The workspace
 
 Choose a project folder and tap **+ → Browse files** to open the local editor, or **+ → New file** to start a file offline. Tap **Review** to see a line diff before saving. Use a disposable project while testing.
 
-For AI assistance, sign in to ChatGPT, then ask Codex to inspect a file or propose a change. **Ask Codex** in the editor adds a reference to the saved file to your draft. You decide when to send it. The Android host asks before writing.
+ChatGPT sign-in remains experimental and can fail during token exchange. You can use the offline tools without an account, connect a [compatible HTTPS provider](./GATEWAY.md) or send a task to a paired computer. **Ask Codex** in the editor adds a reference to the saved file to your draft. You decide when to send it. The Android host asks before writing.
 
-The phone runs the Rust [Codex App Server](https://github.com/openai/codex/tree/main/codex-rs/app-server) locally. Model requests require internet and may send selected file content to OpenAI. No separate Termux installation or paired computer is required.
+The phone runs the Rust [Codex App Server](https://github.com/openai/codex/tree/main/codex-rs/app-server) locally. Model requests require internet and may send project text and your custom instructions to OpenAI or your chosen provider. No separate Termux installation or paired computer is required.
+
+## Working offline
+
+Open the sidebar to search, pin and rename threads. Long-press a thread for more actions. The **Settings** screen controls appearance, motion, editor layout, model instructions, local history and read-only access for the agent. Glass effects use Android shaders on Android 13 and later.
+
+The terminal-shaped button beside the model opens local commands. They run on your phone.
+
+| Command | Action |
+| --- | --- |
+| `/note text` | Save a note in the current thread |
+| `/files`, `/open src/main.rs` | Browse a project or open a specific file |
+| `/search text` | Find literal text and jump to a matching line |
+| `/new` | Open a new text file |
+| `/settings`, `/gateway`, `/model`, `/help` | Open the corresponding controls |
+
+**+ → Recent changes** shows file edits in the current workspace session. Reverting a replacement checks the saved version and asks you to review the reverse diff. New files stay in place. Closing the workspace clears the in-memory snapshots.
+
+Recent messages and drafts are saved in app-private storage by default. Reopening a saved conversation starts a fresh model session when you send a new prompt. Old messages stay on the phone. You can disable saves and erase history in **Settings → Data & permissions**.
 
 ## Roadmap
 
-| Area | Alpha implementation | Still to do |
+| Area | In this preview | Still to do |
 | --- | --- | --- |
 | Engine | Bundled Codex 0.180.0, model picker, reasoning controls, streaming and stop | Verify live account flows across devices |
-| Workspace | Folder picker, local text editor, browsing, search tools and reviewed changes | Larger projects, Git and scoped command execution |
-| Interface | Temporary threads, light and dark themes, Android 13+ shader effects | Persistent history, adaptive desktop panes and visual parity |
+| Workspace | Scoped files, text search, local editor, diff review and session reverts | Larger projects, Git and scoped command execution |
+| Interface | Saved threads, animated drawer, floating model picker, light and dark themes | Adaptive desktop panes and visual parity |
 | Connections | Private engine channel, [paired tasks and HTTPS providers](./GATEWAY.md) | Physical USB, SSH and live provider tests |
 
 See [build instructions and runtime boundaries](./BUILD.md) for supported architectures, limits and verification steps.

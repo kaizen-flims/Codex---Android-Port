@@ -201,7 +201,37 @@ final class Tree {
     if (!Arrays.equals(bytes(uri), data)) throw new IOException("Provider could not verify write");
   }
 
+  // Only keep recent reviews in RAM while this folder is open.
+  private final java.util.ArrayDeque<Edit> recent = new java.util.ArrayDeque<>();
+  private long historyBytes;
+
+  synchronized java.util.List<Edit> changes() {
+    return new java.util.ArrayList<>(recent);
+  }
+
+  private synchronized void remember(Edit edit) {
+    recent.addFirst(edit);
+    historyBytes += edit.size();
+    while (recent.size() > 20 || (historyBytes > 4 * 1024 * 1024 && recent.size() > 1))
+      historyBytes -= recent.removeLast().size();
+  }
+
   final class Edit {
+    long savedAt;
+
+    int size() {
+      return before.length + after.length + 2 * preview.length();
+    }
+
+    Edit reversal() throws IOException {
+      if (id == null) throw new IOException("New files cannot be reverted here");
+      Edit revert = new Edit(path, new String(before, UTF_8));
+      if (!id.equals(revert.id) || !Arrays.equals(after, revert.before))
+        throw new IOException(
+            "This file has changed since the save. Open it to review the new version.");
+      return revert;
+    }
+
     final String path, id, preview;
     private final byte[] before, after;
 
@@ -251,6 +281,8 @@ final class Tree {
         if (!DocumentsContract.getDocumentId(uri).equals(find(path, false, false)))
           throw new IOException("Provider changed the name");
         write(uri, after);
+        savedAt = System.currentTimeMillis();
+        remember(this);
       } catch (Exception failure) {
         try {
           if (id != null) write(uri, before);

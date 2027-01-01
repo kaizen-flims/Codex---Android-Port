@@ -138,6 +138,7 @@ final class Notebook {
     if (a.sessions.isEmpty()) a.fresh();
     else a.switchTo(a.sessions.get(0));
     loading = false;
+    a.bottom();
   }
 
   void clear() {

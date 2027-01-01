@@ -409,10 +409,12 @@ final class Sheet extends Dialog {
     final float[] start = new float[1];
     v.setOnTouchListener(
         (view, e) -> {
+          if (closing) return true;
           float pos = mode == DRAWER ? -e.getRawX() : e.getRawY();
           if (e.getActionMasked() == 0) {
             start[0] = pos;
             surface.animate().cancel();
+            surface.setAlpha(1f);
           }
           float d = Math.max(0, pos - start[0]);
           if (e.getActionMasked() == 2) {
@@ -442,6 +444,7 @@ final class Sheet extends Dialog {
     if (!built) build();
     closing = false;
     super.show();
+    a.windows.add(this);
     getWindow().setLayout(MATCH_PARENT, MATCH_PARENT);
     if (a.duration(1) == 0) return;
     shade.setAlpha(0);
@@ -471,9 +474,29 @@ final class Sheet extends Dialog {
   }
 
   @Override
+  protected void onStop() {
+    a.windows.remove(this);
+    super.onStop();
+  }
+
+  private void finishDismiss() {
+    // Configuration changes can remove the window before an exit animation ends.
+    if (isShowing() && getWindow().getDecorView().getParent() != null) super.dismiss();
+  }
+
+  void closeNow() {
+    closing = true;
+    if (!built) return;
+    surface.animate().cancel();
+    shade.animate().cancel();
+    finishDismiss();
+  }
+
+  @Override
   public void dismiss() {
-    if (!built || !isShowing() || a.isDestroyed() || a.duration(1) == 0) {
-      super.dismiss();
+    if (!built || !isShowing()) return;
+    if (a.isDestroyed() || a.isFinishing() || !frame.isAttachedToWindow() || a.duration(1) == 0) {
+      closeNow();
       return;
     }
     if (closing) return;
@@ -489,7 +512,7 @@ final class Sheet extends Dialog {
         .scaleY(mode == POPUP ? .92f : 1)
         .setDuration(155)
         .setInterpolator(new AccelerateInterpolator())
-        .withEndAction(() -> Sheet.super.dismiss())
+        .withEndAction(this::finishDismiss)
         .start();
   }
 

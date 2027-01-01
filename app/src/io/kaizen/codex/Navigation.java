@@ -422,7 +422,7 @@ final class Navigation {
     Sheet s = a.dialog("Appearance").parent(this::settings);
     Runnable reload =
         () -> {
-          s.dismiss();
+          s.closeNow();
           a.book.save();
           a.recreate();
         };
@@ -688,6 +688,82 @@ final class Navigation {
                   busy.dismiss();
                   a.toast(Engine.message(ex));
                 });
+          }
+        });
+  }
+
+  void changes() {
+    if (!idle() || a.tree == null) return;
+    Tree project = a.tree;
+    Sheet d = a.dialog("Recent changes").page().parent(a::project);
+    d.description(
+        "Reviews from this session in "
+            + project.title
+            + ". Earlier versions stay in memory until this workspace closes.");
+    List<Tree.Edit> edits = project.changes();
+    if (edits.isEmpty())
+      d.item(
+          "filePlus",
+          "New file",
+          "Start with a reviewed change",
+          () -> new ProjectEditor(a, project).open(null));
+    for (Tree.Edit edit : edits) {
+      int added = 0, removed = 0;
+      for (String line : edit.preview.split("\n")) {
+        if (line.startsWith("+")) added++;
+        if (line.startsWith("-")) removed++;
+      }
+      d.item(
+          edit.id == null ? "filePlus" : "file",
+          edit.path,
+          (edit.id == null ? "Created" : "Edited")
+              + "  ·  +"
+              + added
+              + "  −"
+              + removed
+              + "  ·  "
+              + relative(edit.savedAt),
+          () -> {
+            Sheet detail =
+                a.reviewBox(edit, edit.path)
+                    .parent(this::changes)
+                    .setPositiveButton(
+                        "Open", (v, i) -> new ProjectEditor(a, project).open(edit.path))
+                    .setNeutralButton("Copy diff", (v, i) -> copy(edit.preview));
+            if (edit.id != null)
+              detail.setNegativeButton("Revert…", (v, i) -> revert(project, edit));
+            detail.show();
+          });
+    }
+    d.show();
+  }
+
+  private void revert(Tree project, Tree.Edit edit) {
+    a.files.execute(
+        () -> {
+          try {
+            Tree.Edit restore = edit.reversal();
+            a.runOnUiThread(
+                () -> {
+                  if (a.tree != project || a.isDestroyed() || !idle()) return;
+                  a.reviewBox(restore, "Revert " + edit.path + "?")
+                      .setNegativeButton("Cancel", null)
+                      .setPositiveButton(
+                          "Apply",
+                          (d, i) ->
+                              a.files.execute(
+                                  () -> {
+                                    try {
+                                      restore.apply();
+                                      a.runOnUiThread(() -> a.toast("Reverted " + edit.path));
+                                    } catch (Exception error) {
+                                      a.runOnUiThread(() -> a.toast(Engine.message(error)));
+                                    }
+                                  }))
+                      .show();
+                });
+          } catch (Exception error) {
+            a.runOnUiThread(() -> a.toast(Engine.message(error)));
           }
         });
   }

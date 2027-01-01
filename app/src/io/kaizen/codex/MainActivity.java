@@ -22,6 +22,7 @@ import org.json.*;
 
 public final class MainActivity extends Activity implements Engine.Listener {
   final ExecutorService files = Executors.newSingleThreadExecutor();
+  final Set<Sheet> windows = new HashSet<>();
   final ArrayList<Session> sessions = new ArrayList<>();
   final ArrayList<JSONObject> models = new ArrayList<>();
   final ArrayDeque<Runnable> tools = new ArrayDeque<>();
@@ -416,6 +417,7 @@ public final class MainActivity extends Activity implements Engine.Listener {
   }
 
   void bottom() {
+    if (book != null && book.loading) return;
     scroll.post(
         () -> {
           scroll.fullScroll(View.FOCUS_DOWN);
@@ -970,6 +972,13 @@ public final class MainActivity extends Activity implements Engine.Listener {
     options.item("find", "Search in files", "Find text across the project", nav::search);
     options.item("filePlus", "New file", null, () -> new ProjectEditor(this, tree).open(null));
     options.item("plus", "New folder", null, nav::mkdir);
+    options.item(
+        "time",
+        "Recent changes",
+        tree.changes().isEmpty()
+            ? "No files saved this session"
+            : tree.changes().size() + " saved edits",
+        nav::changes);
     options
         .divider()
         .item("sliders", "Change folder", null, this::pick)
@@ -1459,6 +1468,10 @@ public final class MainActivity extends Activity implements Engine.Listener {
   }
 
   Sheet reviewBox(Tree.Edit edit) {
+    return reviewBox(edit, (edit.id == null ? "Create " : "Edit ") + edit.path);
+  }
+
+  Sheet reviewBox(Tree.Edit edit, String heading) {
     SpannableString preview =
         new SpannableString(edit.preview.isEmpty() ? "Empty file" : edit.preview);
     for (int at = 0; at < preview.length(); ) {
@@ -1481,7 +1494,7 @@ public final class MainActivity extends Activity implements Engine.Listener {
     code.setText(preview);
     ScrollView view = new ScrollView(this);
     view.addView(code);
-    return dialog((edit.id == null ? "Create " : "Edit ") + edit.path).setView(view);
+    return dialog(heading).setView(view);
   }
 
   void review(Object id, String token, Tree.Edit edit) {
@@ -1524,7 +1537,9 @@ public final class MainActivity extends Activity implements Engine.Listener {
     super.onPause();
   }
 
+  @Override
   protected void onDestroy() {
+    for (Sheet sheet : new ArrayList<>(windows)) sheet.closeNow();
     if (book != null) book.close();
     disconnect();
     if (engine != null) engine.close();

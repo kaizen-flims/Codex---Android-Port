@@ -102,6 +102,11 @@ class Glass extends LinearLayout {
         int[] a = new int[2], b = new int[2];
         source.getLocationOnScreen(a);
         getLocationOnScreen(b);
+        // Overlay snapshots outlive the entrance animation. Sample at the resting position.
+        if (overlay) {
+          b[0] -= Math.round(getTranslationX() + getPivotX() * (1f - getScaleX()));
+          b[1] -= Math.round(getTranslationY() + getPivotY() * (1f - getScaleY()));
+        }
         RecordingCanvas rec = backdrop.beginRecording();
         rec.translate(a[0] - b[0], a[1] - b[1]);
         source.draw(rec);

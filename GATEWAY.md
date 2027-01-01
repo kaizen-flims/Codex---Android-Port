@@ -25,3 +25,5 @@ Choose **Custom model provider** and enter your provider's HTTPS API base, model
 ## Tests
 
 Run `python3 tests/pairing.py` from the repository root with the JDK on PATH. It tests both message directions and rejection of a wrong code using the same Java transport and Python client over loopback. It does not exercise physical USB, SSH or a paid model.
+
+The Android 15 workflow also sends a task from a fresh emulator over an ADB forward. The Python companion verifies the task and returns a fixed reply that the test looks for in the Android interface. No real project or account is used.

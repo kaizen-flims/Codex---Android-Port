@@ -1,4 +1,4 @@
-"""Open the engine self-test on a fresh test emulator. A temporary folder is used only on the CI emulator."""
+"""Exercise a clean Android emulator without a real account or a model request."""
 
 import os
 from pathlib import Path
@@ -19,14 +19,18 @@ def wait(label, attribute="text", click=True, picker=False, timeout=40):
     packages = {"io.kaizen.codex"}
     if picker:
         packages = {"com.android.documentsui", "com.google.android.documentsui", "android"}
+    visible = []
     while time.monotonic() < deadline:
         adb("shell", "uiautomator", "dump", "/data/local/tmp/smoke.xml")
         data = adb("exec-out", "cat", "/data/local/tmp/smoke.xml")
         if "<hierarchy" in data and "</hierarchy>" in data:
             xml = data[data.index("<hierarchy") : data.index("</hierarchy>") + 12]
-            for node in ET.fromstring(xml).iter("node"):
+            nodes = list(ET.fromstring(xml).iter("node"))
+            visible = sorted({node.get(attribute) for node in nodes if node.get(attribute)})
+            for node in nodes:
                 if (
-                    " ".join(label.lower().split()) in " ".join(node.get(attribute, "").lower().split())
+                    " ".join(label.lower().split())
+                    in " ".join(node.get(attribute, "").lower().split())
                     and node.get("package") in packages
                     and (not click or node.get("enabled") == "true")
                 ):
@@ -40,9 +44,9 @@ def wait(label, attribute="text", click=True, picker=False, timeout=40):
                             str((x + r) // 2),
                             str((y + b) // 2),
                         )
-                    return
+                    return node.get(attribute)
         time.sleep(2)
-    raise TimeoutError("No matching element: " + label)
+    raise TimeoutError(f"Missing {label}. Visible {attribute} values: {visible!r}"[:1500])
 
 
 adb("shell", "am", "start", "-W", "-n", "io.kaizen.codex/.MainActivity")
@@ -114,9 +118,52 @@ def storage_test():
     wait("Close editor", "content-desc")
     wait("button1", "resource-id")
     wait("Project options", "content-desc")
+    wait("Browse files")
+    wait("test.txt")
+    wait("external", click=False)
+    wait("File contents", "content-desc")
+    adb("shell", "input", "keyevent", "KEYCODE_MOVE_END")
+    adb("shell", "input", "text", "edit")
+    wait("Review changes", "content-desc")
+    wait("+externaledit", click=False)
+    wait("Apply")
+    wait("Project options", "content-desc")
+    assert adb("shell", "cat", file) == "externaledit"
+    print("PASS approved replacement persisted", flush=True)
     wait("Disconnect folder")
     wait("No folder", click=False)
 
 
+def gateway_test():
+    # Only use a disposable emulator. The fixture replies without running a CLI or model.
+    import socket
+    import sys
+
+    sys.path.insert(0, str(Path("scripts").resolve()))
+    import gateway
+
+    def reply(task):
+        assert task == "CheckAndroid", task
+        return "Companion connected"
+
+    wait("android.widget.EditText", "class")
+    adb("shell", "input", "text", "CheckAndroid")
+    if "mInputShown=true" in adb("shell", "dumpsys", "input_method"):
+        adb("shell", "input", "keyevent", "BACK")
+    wait("Threads and settings", "content-desc")
+    wait("Gateway")
+    wait("Run a task on my computer")
+    wait("button1", "resource-id")
+    notice = wait("within two minutes", click=False)
+    port, pin = re.search(r"(\d{1,5})-(\d{8})", notice).groups()
+    with gateway.tunnel(int(port), None) as local:
+        with socket.create_connection(("127.0.0.1", local), timeout=10) as sock:
+            gateway.exchange(sock, pin, reply, lambda: "")
+    wait("Companion connected", click=False)
+    wait("button1", "resource-id")
+    print("PASS emulator task and reply over ADB", flush=True)
+
+
 if os.getenv("GITHUB_ACTIONS") == "true":
     storage_test()
+    gateway_test()

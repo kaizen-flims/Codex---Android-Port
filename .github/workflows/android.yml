@@ -19,6 +19,8 @@ jobs:
           distribution: temurin
           java-version: "21"
       - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
       - name: Install build and emulator tools
         run: |
           rustup toolchain install 1.95.0 --profile minimal --target x86_64-linux-android

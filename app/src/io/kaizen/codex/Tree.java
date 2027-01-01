@@ -184,6 +184,15 @@ final class Tree {
     return new String(bytes(doc(find(path, false, false))), UTF_8);
   }
 
+  void createFolder(String name) throws IOException {
+    if (name.contains("/") || !allowed(name)) throw new IOException("Choose a valid folder name");
+    if (find(name, true, true) != null) throw new IOException("Folder already exists");
+    Uri created =
+        DocumentsContract.createDocument(
+            resolver, doc(DocumentsContract.getTreeDocumentId(root)), Document.MIME_TYPE_DIR, name);
+    if (created == null) throw new IOException("Folder could not be created");
+  }
+
   private void write(Uri uri, byte[] data) throws IOException {
     try (OutputStream stream = resolver.openOutputStream(uri, "wt")) {
       if (stream == null) throw new IOException("Cannot open for writing");
@@ -224,8 +233,12 @@ final class Tree {
         String parent = slash < 0 ? "" : path.substring(0, slash);
         String file = path.substring(slash + 1);
         int dot = file.lastIndexOf('.');
-        String mime = dot < 1 ? null : android.webkit.MimeTypeMap.getSingleton()
-            .getMimeTypeFromExtension(file.substring(dot + 1).toLowerCase(java.util.Locale.ROOT));
+        String mime =
+            dot < 1
+                ? null
+                : android.webkit.MimeTypeMap.getSingleton()
+                    .getMimeTypeFromExtension(
+                        file.substring(dot + 1).toLowerCase(java.util.Locale.ROOT));
         uri =
             DocumentsContract.createDocument(
                 resolver,

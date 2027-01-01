@@ -7,7 +7,7 @@ import android.view.View;
 import android.widget.LinearLayout;
 
 /** Re-record only the part of the conversation under the composer. */
-final class Glass extends LinearLayout {
+class Glass extends LinearLayout {
   private final View source;
   private final boolean dark;
   private final float density;
@@ -16,9 +16,27 @@ final class Glass extends LinearLayout {
   private final Path clip = new Path();
   private final RenderNode backdrop = new RenderNode("Composer backdrop");
   private boolean shader;
+  private boolean enabled = true;
+  private final boolean overlay;
+  private boolean recorded;
+  int heightLimit;
+
+  @Override
+  protected void onMeasure(int w, int h) {
+    if (heightLimit > 0 && MeasureSpec.getSize(h) > heightLimit)
+      h = MeasureSpec.makeMeasureSpec(heightLimit, MeasureSpec.getMode(h));
+    super.onMeasure(w, h);
+  }
 
   Glass(Context c, View under, boolean night) {
+    this(c, under, night, false);
+  }
+
+  Glass(Context c, View under, boolean night, boolean overlay) {
     super(c);
+    this.overlay = overlay;
+    enabled = c.getSharedPreferences("settings", 0).getBoolean("glass", true);
+    setClipToOutline(true);
     density = getResources().getDisplayMetrics().density;
     dark = night;
     source = under;
@@ -34,11 +52,12 @@ final class Glass extends LinearLayout {
     setElevation(5 * density);
     setOutlineSpotShadowColor(0x37000000);
     setOutlineAmbientShadowColor(0x29000000);
-    under.getViewTreeObserver().addOnScrollChangedListener(this::invalidate);
+    if (!overlay) under.getViewTreeObserver().addOnScrollChangedListener(this::invalidate);
   }
 
   protected void onSizeChanged(int w, int h, int oldW, int oldH) {
     if (w < 1 || h < 1) return;
+    recorded = false;
     float r = 28 * density;
     clip.reset();
     clip.addRoundRect(0, 0, w, h, r, r, Path.Direction.CW);
@@ -54,7 +73,7 @@ final class Glass extends LinearLayout {
             null,
             Shader.TileMode.CLAMP));
     backdrop.setPosition(0, 0, w, h);
-    if (Build.VERSION.SDK_INT >= 33) {
+    if (enabled && Build.VERSION.SDK_INT >= 33) {
       try {
         Lens.apply(backdrop, w, h, r, density);
         shader = true;
@@ -69,8 +88,8 @@ final class Glass extends LinearLayout {
             0,
             h,
             dark
-                ? new int[] {shader ? 0xda303134 : 0xff303134, shader ? 0xe3222326 : 0xff222326}
-                : new int[] {shader ? 0xdfffffff : 0xffffffff, shader ? 0xe9fafafa : 0xfffafafa},
+                ? new int[] {shader ? 0xb928292b : 0xff303134, shader ? 0xd81d1e20 : 0xff222326}
+                : new int[] {shader ? 0xbfffffff : 0xffffffff, shader ? 0xddfafafa : 0xfffafafa},
             null,
             Shader.TileMode.CLAMP));
   }
@@ -79,13 +98,16 @@ final class Glass extends LinearLayout {
     c.save();
     c.clipPath(clip);
     if (shader && c.isHardwareAccelerated() && source.getWidth() > 0) {
-      int[] a = new int[2], b = new int[2];
-      source.getLocationInWindow(a);
-      getLocationInWindow(b);
-      RecordingCanvas rec = backdrop.beginRecording();
-      rec.translate(a[0] - b[0], a[1] - b[1]);
-      source.draw(rec);
-      backdrop.endRecording();
+      if (!overlay || !recorded) {
+        int[] a = new int[2], b = new int[2];
+        source.getLocationOnScreen(a);
+        getLocationOnScreen(b);
+        RecordingCanvas rec = backdrop.beginRecording();
+        rec.translate(a[0] - b[0], a[1] - b[1]);
+        source.draw(rec);
+        backdrop.endRecording();
+        recorded = true;
+      }
       c.drawRenderNode(backdrop);
     }
     c.drawPaint(surface);
@@ -102,14 +124,14 @@ final class Glass extends LinearLayout {
                   + "half4 main(float2 p){float2 q=p-size*.5;float2 d=abs(q)-size*.5+radius;"
                   + "float2 v=max(d,float2(0.)); float depth=radius-length(v)-min(max(d.x,d.y),0.);"
                   + "float rim=1.-smoothstep(0.,radius*.92,depth);"
-                  + "float2 offset=sign(q)*v/max(length(v),1.)*rim*rim*radius*.38;"
+                  + "float2 offset=sign(q)*v/max(length(v),1.)*rim*rim*radius*.57;"
                   + "return layer.eval(p-offset);}");
       lens.setFloatUniform("size", (float) w, (float) h);
       lens.setFloatUniform("radius", radius);
       node.setRenderEffect(
           RenderEffect.createChainEffect(
               RenderEffect.createRuntimeShaderEffect(lens, "layer"),
-              RenderEffect.createBlurEffect(5 * density, 5 * density, Shader.TileMode.CLAMP)));
+              RenderEffect.createBlurEffect(9 * density, 9 * density, Shader.TileMode.CLAMP)));
     }
   }
 }

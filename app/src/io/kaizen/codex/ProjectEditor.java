@@ -17,7 +17,34 @@ final class ProjectEditor {
   private final MainActivity host;
   private final Tree project;
   private Dialog sheet;
-  private EditText name, code;
+  private EditText name;
+  private CodeField code;
+  private int targetLine;
+  private String term = "";
+
+  ProjectEditor at(int line, String text) {
+    targetLine = line;
+    term = text;
+    return this;
+  }
+
+  private void find() {
+    LinearLayout box = host.column();
+    EditText query = host.field(box, "Find in this file", false);
+    query.setText(term);
+    query.selectAll();
+    host.dialog("Find in file")
+        .setView(box)
+        .setNegativeButton("Cancel", null)
+        .setPositiveButton(
+            "Find next",
+            (d, i) -> {
+              term = query.getText().toString();
+              code.jump(0, term);
+            })
+        .show();
+  }
+
   private TextView review, ask, close;
   private String path, original;
   private boolean pending;
@@ -112,12 +139,12 @@ final class ProjectEditor {
       filename.setBackgroundColor(host.panel);
       root.addView(filename, MATCH_PARENT, host.dp(42));
     }
-    code = new EditText(host);
+    code = new CodeField(host);
     code.setContentDescription("File contents");
     code.setBackground(null);
     code.setTextColor(host.ink);
     code.setHintTextColor(host.muted);
-    code.setTextSize(15);
+    code.setTextSize(host.prefs.getInt("font", 15));
     code.setPadding(gap, gap, gap, gap);
     code.setInputType(
         InputType.TYPE_CLASS_TEXT
@@ -137,13 +164,46 @@ final class ProjectEditor {
     foot.setPadding(gap, 0, host.dp(6), 0);
     root.addView(foot, MATCH_PARENT, host.dp(52));
     TextView info = host.text("Local  ·  UTF-8  ·  128 KiB max", 12, host.muted, false);
+    code.attach(info);
+    info.setSingleLine(true);
     foot.addView(info, host.lp(0, MATCH_PARENT, 1));
+    foot.addView(
+        host.iconButton(
+            "undo",
+            "Undo edit",
+            () -> {
+              if (!pending) code.move(true);
+            }),
+        host.dp(43),
+        host.dp(46));
+    foot.addView(
+        host.iconButton(
+            "redo",
+            "Redo edit",
+            () -> {
+              if (!pending) code.move(false);
+            }),
+        host.dp(43),
+        host.dp(46));
+    foot.addView(host.iconButton("find", "Find text", this::find), host.dp(43), host.dp(46));
     if (path != null) {
       ask = host.button("Ask Codex", "Ask Codex about this file", this::ask);
       ask.setTextColor(host.accent);
       foot.addView(ask, WRAP_CONTENT, host.dp(48));
     }
+    window.setWindowAnimations(0);
     sheet.show();
+    if (host.duration(1) > 0) {
+      root.setAlpha(.1f);
+      root.setTranslationX(host.dp(68));
+      root.animate()
+          .translationX(0)
+          .alpha(1)
+          .setDuration(285)
+          .setInterpolator(new android.view.animation.DecelerateInterpolator(1.8f))
+          .start();
+    }
+    if (targetLine > 0) code.post(() -> code.jump(targetLine, term));
     window.setLayout(MATCH_PARENT, MATCH_PARENT);
   }
 
@@ -217,7 +277,7 @@ final class ProjectEditor {
                   if (!active() || !sheet.isShowing()) return;
                   host.reviewBox(edit)
                       .setNegativeButton("Decline", (d, i) -> freeze(false))
-                      .setOnCancelListener(d -> freeze(false))
+                      .cancelWith(d -> freeze(false))
                       .setPositiveButton("Apply", (d, i) -> apply(edit))
                       .show();
                 });

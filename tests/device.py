@@ -66,8 +66,10 @@ wait("Engine online", click=False)
 screenshot("engine")
 wait("Done")
 wait("Threads and settings", "content-desc")
+screenshot("drawer")
 wait("Gateway")
 wait("Custom model provider", click=False)
+screenshot("gateway")
 
 
 def storage_test():
@@ -88,6 +90,10 @@ def storage_test():
     adb("shell", "input", "text", "test.txt")
     wait("File contents", "content-desc")
     adb("shell", "input", "text", "alpha")
+    wait("Undo edit", "content-desc")
+    wait("Redo edit", "content-desc")
+    wait("alpha", click=False)
+    screenshot("editor")
     wait("Review changes", "content-desc")
     wait("+alpha", click=False)
     screenshot("review")
@@ -164,6 +170,36 @@ def gateway_test():
     print("PASS emulator task and reply over ADB", flush=True)
 
 
+def navigation_test():
+    wait("Local commands", "content-desc")
+    wait("Save a note")
+    wait("On this device", click=False)
+    wait("Model and reasoning effort", "content-desc")
+    wait("Select model", click=False)
+    screenshot("model")
+    adb("shell", "input", "keyevent", "BACK")
+    wait("Threads and settings", "content-desc")
+    wait("Settings")
+    wait("Model & reasoning", click=False)
+    screenshot("settings")
+    wait("Appearance")
+    wait("Dark")
+    wait("Local · No folder · Dark", click=False, timeout=90)
+    wait("On this device", click=False)
+    screenshot("dark")
+    adb("shell", "am", "force-stop", "io.kaizen.codex")
+    adb("shell", "am", "start", "-W", "-n", "io.kaizen.codex/.MainActivity")
+    wait("On this device", click=False)
+    wait("CheckAndroid", click=False)
+    wait("Threads and settings", "content-desc")
+    wait("Search threads")
+    wait("Search messages and drafts", "content-desc")
+    adb("shell", "input", "text", "Check")
+    wait("CheckAndroid", click=False)
+    print("PASS local notes, theme, restart and thread search", flush=True)
+
+
 if os.getenv("GITHUB_ACTIONS") == "true":
     storage_test()
     gateway_test()
+    navigation_test()

@@ -182,7 +182,7 @@ final class Engine {
                 "initialize",
                 obj(
                     "clientInfo",
-                    obj("name", "kaizen_android", "title", "Kaizen Android", "version", "0.1.0"),
+                    obj("name", "kaizen_android", "title", "Kaizen Android", "version", "0.2.0"),
                     "capabilities",
                     obj("experimentalApi", true)),
                 r -> {

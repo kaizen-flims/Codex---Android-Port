@@ -1,0 +1,42 @@
+# Building the Android alpha
+
+The phone runs a packaged ARM64 Android build of the upstream Rust Codex CLI. Termux maintains the binaries. There is no dependency on an installed Termux app. The native Android UI and process bridge are Java. A separate Rust library checks relative paths and generates review diffs through JNI.
+
+## Build
+
+On Linux x86-64 install Python 3.11+, curl, dpkg, a C linker for the host Rust tests, JDK 21 on PATH, Android platform 35, Build Tools 35.0.0, NDK r27c and Rust 1.95.0.
+
+```sh
+export ANDROID_HOME="$HOME/Android/Sdk"
+export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.2.12479018"
+rustup target add aarch64-linux-android
+python3 scripts/build.py arm64-v8a
+```
+
+The script uses aapt2, javac, D8, rustc, Clang, zipalign and apksigner. It checks SHA-256 hashes before unpacking the Codex and OpenSSL packages. Termux is a rolling repository. If an exact version rotates out, restore the matching packages in `build/codex.deb` and `build/openssl.deb` from a trusted cache. Review upstream changes before updating the pins.
+
+The output is `build/arm64-v8a/Codex-Android-0.1.0-alpha.1.apk`. The script generates a local test key at `build/test.jks`. Keep it private and out of Git. Reuse the same key for upgrades. A build from another machine may have a different signer. Uninstalling removes the app's local data.
+
+For an x86-64 Android emulator use `rustup target add x86_64-linux-android`, then `python3 scripts/build.py x86_64`. Build one ABI at a time.
+
+## Verify
+
+1. Check the device ABI with `adb shell getprop ro.product.cpu.abi`. Use the matching APK.
+2. Install with `adb install -r build/arm64-v8a/Codex-Android-0.1.0-alpha.1.apk`.
+3. Tap the footer, then **Test engine**. This opens and unsubscribes from an isolated thread. It requires no model turn.
+4. Choose a disposable folder with a short UTF-8 file. Sign in with ChatGPT in the system browser or use device code sign-in if the account allows it.
+5. Ask Codex to change one line. Decline the first proposal and check that the file is unchanged. Repeat, inspect the diff and apply. Verify the result in a separate editor.
+6. Modify the file externally while another edit is pending. The old proposal should fail its pre-write check. Disconnect the folder and confirm it is no longer available.
+
+The build runs host Rust unit tests for path handling and diff generation. For a protocol integration test, pass an app-server command to the fixture. For example, on a workstation with Codex 0.180.0 installed, run `timeout 60 python3 tests/engine.py codex app-server`. The test uses a temporary home and a loopback Responses server with scripted events. It checks initialization, the model catalog, an isolated thread, a tool callback, streaming and completion. It does not authenticate or invoke a paid model.
+
+## Runtime boundaries
+
+* Android extracts the executable from the APK's native library directory. Private links preserve versioned OpenSSL library names. The app uses system CA roots and connects to its engine over stdin/stdout.
+* Android's document picker grants the selected tree. The engine has no raw filesystem path to that tree. It requests listings, literal searches, UTF-8 file reads and proposed writes through isolated dynamic tools. The host rejects an unconfirmed isolation mode.
+* Text files are capped at 128 KiB. Searches skip common generated folders and scan at most 80 files, 500 entries and 40 results per request. A narrower directory can be supplied. Common credential paths are filtered, but unrelated files can also contain secrets. Use a dedicated project without credentials.
+* Writes require confirmation. The host checks the previously reviewed content again, verifies saved bytes and attempts rollback if writing fails. Document providers do not guarantee atomic writes. Keep backups.
+* Model calls can send prompts and file contents to OpenAI. The app retains account state in app-private storage and requests persistent folder access. UI threads are temporary. Disconnect the folder or sign out before handing the phone to someone else.
+* The alpha has no background service. Android can stop a task when the app leaves the foreground. The phone has no unrestricted command runner, Git client or public release pipeline. See [Gateway](./GATEWAY.md) for paired tasks.
+
+To check the APK contents after a build, run `python3 tests/apk.py build/arm64-v8a/Codex-Android-0.1.0-alpha.1.apk`. This compares each packaged native library with the build inputs and checks its architecture and ELF segment alignment.

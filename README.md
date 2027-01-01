@@ -22,24 +22,24 @@
 </p>
 
 > [!NOTE]
-> **Planning stage.** This repository contains project documentation and artwork. No app code or APK is available yet.
+> **0.1.0 alpha · Android 10+** — Experimental, locally signed test builds. [Build and verify the APK](./BUILD.md).
 
 ## The workspace
 
-The goal is to open a project folder on Android, ask Codex for a change, and review the diff before writing it back. The desktop layout is our reference, from the thread sidebar to the composer and approval prompts.
+Pick a project folder, sign in to ChatGPT, then ask Codex to inspect a file or propose a change. The Android host shows a line diff and asks before writing. Use a disposable project while testing.
 
-We plan to use the [upstream Rust engine](https://github.com/openai/codex) with an Android host. Local execution means the phone handles workspace operations. Model requests still require a network connection.
+The phone runs the Rust [Codex App Server](https://github.com/openai/codex/tree/main/codex-rs/app-server) locally. Model requests require internet and may send selected file content to OpenAI. No separate Termux installation or paired computer is required.
 
 ## Roadmap
 
-| Milestone | What we want to verify |
-| --- | --- |
-| **01 · Rust on ARM64** | Start the Codex App Server on an Android device and open a thread. |
-| **02 · Local projects** | Read a user-selected folder, preview a change, save it with approval, and respect revoked access. |
-| **03 · Desktop workflow** | Follow a task from prompt to streaming output, command approval, and diff review. |
-| **04 · Interface** | Compare typography, spacing, motion, and Liquid Glass effects against the macOS reference in light and dark modes. |
+| Area | Alpha implementation | Still to do |
+| --- | --- | --- |
+| Engine | Bundled Codex 0.180.0, model picker, reasoning controls, streaming and stop | Verify live account flows across devices |
+| Workspace | Folder picker, browsing, text search, file reads, reviewed creates and replacements | Larger projects, Git and scoped command execution |
+| Interface | Temporary threads, light and dark themes, Android 13+ shader effects | Persistent history, adaptive desktop panes and visual parity |
+| Connections | Private engine channel, [paired tasks and HTTPS providers](./GATEWAY.md) | Physical USB, SSH and live provider tests |
 
-Gateway support is under consideration. Its scope and permissions are still open for discussion.
+See [build instructions and runtime boundaries](./BUILD.md) for supported architectures, limits and verification steps.
 
 ## Contributing
 

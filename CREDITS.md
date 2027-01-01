@@ -2,7 +2,7 @@
 
 ## Upstream
 
-[OpenAI Codex](https://github.com/openai/codex) is developed by OpenAI and the [upstream contributors](https://github.com/openai/codex/graphs/contributors). The planned integration targets the [Rust App Server](https://github.com/openai/codex/tree/main/codex-rs/app-server). The upstream project publishes its own [license](https://github.com/openai/codex/blob/main/LICENSE) and [notices](https://github.com/openai/codex/blob/main/NOTICE).
+[OpenAI Codex](https://github.com/openai/codex) is developed by OpenAI and the [upstream contributors](https://github.com/openai/codex/graphs/contributors). The app launches the [Rust App Server](https://github.com/openai/codex/tree/main/codex-rs/app-server). The upstream project publishes its own [license](https://github.com/openai/codex/blob/main/LICENSE) and [notices](https://github.com/openai/codex/blob/main/NOTICE).
 
 ## Android project
 
@@ -10,7 +10,7 @@
 
 ## Codex icon
 
-The README uses OpenAI’s cloud-and-terminal symbol to identify the upstream project.
+The README and Android test build use OpenAI’s cloud-and-terminal symbol to identify the upstream project.
 
 | File | Source |
 | --- | --- |
@@ -22,3 +22,5 @@ The installer is a rolling download. The file used here was packaged at `ChatGPT
 Original SVG SHA-256: `d3ef08a904d1a7bbc90b6b3ffd173d096642a62e0d5712a7d0765a052fd67d98`
 
 OpenAI retains its rights in the name and artwork. See [OpenAI’s brand guidelines](https://openai.com/brand/). The project license grants no rights to OpenAI branding.
+
+The Android mark and launcher drawable reuse the same SVG path in Android vector XML. The Android host uses a separate package ID and a local test signature. Public distribution requires a separate branding review.

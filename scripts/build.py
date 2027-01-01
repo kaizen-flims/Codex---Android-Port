@@ -6,9 +6,18 @@ from pathlib import Path
 import shutil
 import subprocess as sp
 import sys
+import xml.etree.ElementTree as ET
 import zipfile
 
 os.chdir(Path(__file__).resolve().parents[1])
+paths = [p.attrib["d"] for p in ET.parse("assets/codex.svg").findall("{*}path")]
+for drawable in ["mark", "launcher"]:
+    vector = ET.parse(f"app/res/drawable/{drawable}.xml")
+    artwork = vector.findall("group/path")
+    if not paths or paths != [
+        p.attrib["{http://schemas.android.com/apk/res/android}pathData"] for p in artwork
+    ]:
+        raise SystemExit(f"Incomplete Codex symbol in {drawable}")
 sdk = Path(os.environ["ANDROID_HOME"])
 ndk = Path(os.environ["ANDROID_NDK_HOME"]) / "toolchains/llvm/prebuilt/linux-x86_64/bin"
 tools = Path(os.getenv("BUILD_TOOLS", sdk / "build-tools/35.0.0"))

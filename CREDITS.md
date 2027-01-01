@@ -23,4 +23,4 @@ Original SVG SHA-256: `d3ef08a904d1a7bbc90b6b3ffd173d096642a62e0d5712a7d0765a052
 
 OpenAI retains its rights in the name and artwork. See [OpenAI’s brand guidelines](https://openai.com/brand/). The project license grants no rights to OpenAI branding.
 
-The Android mark and launcher drawable reuse the same SVG path in Android vector XML. The Android host uses a separate package ID and a local test signature. Public distribution requires a separate branding review.
+The Android mark and launcher drawable reuse all three SVG paths in Android vector XML. The Android host uses a separate package ID and a local test signature. Public distribution requires a separate branding review.

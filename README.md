@@ -26,7 +26,9 @@
 
 ## The workspace
 
-Pick a project folder, sign in to ChatGPT, then ask Codex to inspect a file or propose a change. The Android host shows a line diff and asks before writing. Use a disposable project while testing.
+Choose a project folder and tap **+ → Browse files** to open the local editor, or **+ → New file** to start a file offline. Tap **Review** to see a line diff before saving. Use a disposable project while testing.
+
+For AI assistance, sign in to ChatGPT, then ask Codex to inspect a file or propose a change. **Ask Codex** in the editor adds a reference to the saved file to your draft. You decide when to send it. The Android host asks before writing.
 
 The phone runs the Rust [Codex App Server](https://github.com/openai/codex/tree/main/codex-rs/app-server) locally. Model requests require internet and may send selected file content to OpenAI. No separate Termux installation or paired computer is required.
 
@@ -35,7 +37,7 @@ The phone runs the Rust [Codex App Server](https://github.com/openai/codex/tree/
 | Area | Alpha implementation | Still to do |
 | --- | --- | --- |
 | Engine | Bundled Codex 0.180.0, model picker, reasoning controls, streaming and stop | Verify live account flows across devices |
-| Workspace | Folder picker, browsing, text search, file reads, reviewed creates and replacements | Larger projects, Git and scoped command execution |
+| Workspace | Folder picker, local text editor, browsing, search tools and reviewed changes | Larger projects, Git and scoped command execution |
 | Interface | Temporary threads, light and dark themes, Android 13+ shader effects | Persistent history, adaptive desktop panes and visual parity |
 | Connections | Private engine channel, [paired tasks and HTTPS providers](./GATEWAY.md) | Physical USB, SSH and live provider tests |
 

@@ -941,11 +941,12 @@ public final class MainActivity extends Activity implements Engine.Listener {
     }
     dialog(tree.title)
         .setItems(
-            new String[] {"Browse files", "Change folder", "Disconnect folder"},
+            new String[] {"Browse files", "New file", "Change folder", "Disconnect folder"},
             (d, i) -> {
               if (i == 0) browse("");
-              if (i == 1) pick();
-              if (i == 2)
+              if (i == 1) new ProjectEditor(this, tree).open(null);
+              if (i == 2) pick();
+              if (i == 3)
                 confirmReset(
                     () -> {
                       release(tree.root);
@@ -987,10 +988,7 @@ public final class MainActivity extends Activity implements Engine.Listener {
                               (d, i) -> {
                                 String full = path + names[i];
                                 if (full.endsWith("/")) browse(full);
-                                else {
-                                  prompt.setText("Review " + full + " and explain what it does.");
-                                  prompt.setSelection(prompt.length());
-                                }
+                                else new ProjectEditor(this, selected).open(full);
                               });
                   if (page.has("nextOffset"))
                     browser.setPositiveButton(
@@ -1017,8 +1015,9 @@ public final class MainActivity extends Activity implements Engine.Listener {
         () ->
             dialog("Choose a project folder")
                 .setMessage(
-                    "Codex can list and read text files here when you send a task. File content may"
-                        + " be sent to OpenAI. Choose a project without secrets. You’ll review"
+                    "You can edit files locally. When you send a task, Codex can read this folder"
+                        + " and send file contents to OpenAI or your chosen provider."
+                        + " Choose a project without secrets. You’ll review"
                         + " every proposed write.")
                 .setNegativeButton("Cancel", null)
                 .setPositiveButton(
@@ -1388,12 +1387,7 @@ public final class MainActivity extends Activity implements Engine.Listener {
         });
   }
 
-  void review(Object id, String token, Tree.Edit edit) {
-    if (!busy || !turn.equals(token) || isDestroyed()) return;
-    if (edit.preview.isEmpty() && edit.id != null) {
-      reply(id, token, true, "Unchanged");
-      return;
-    }
+  AlertDialog.Builder reviewBox(Tree.Edit edit) {
     SpannableString preview =
         new SpannableString(edit.preview.isEmpty() ? "Empty file" : edit.preview);
     for (int at = 0; at < preview.length(); ) {
@@ -1416,9 +1410,17 @@ public final class MainActivity extends Activity implements Engine.Listener {
     code.setText(preview);
     ScrollView view = new ScrollView(this);
     view.addView(code);
+    return dialog((edit.id == null ? "Create " : "Edit ") + edit.path).setView(view);
+  }
+
+  void review(Object id, String token, Tree.Edit edit) {
+    if (!busy || !turn.equals(token) || isDestroyed()) return;
+    if (edit.preview.isEmpty() && edit.id != null) {
+      reply(id, token, true, "Unchanged");
+      return;
+    }
     reviewDialog =
-        dialog((edit.id == null ? "Create " : "Edit ") + edit.path)
-            .setView(view)
+        reviewBox(edit)
             .setPositiveButton(
                 "Apply",
                 (d, i) ->

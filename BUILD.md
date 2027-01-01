@@ -24,7 +24,7 @@ For an x86-64 Android emulator use `rustup target add x86_64-linux-android`, the
 1. Check the device ABI with `adb shell getprop ro.product.cpu.abi`. Use the matching APK.
 2. Install with `adb install -r build/arm64-v8a/Codex-Android-0.1.0-alpha.1.apk`.
 3. Tap the footer, then **Test engine**. This opens and unsubscribes from an isolated thread. It requires no model turn.
-4. Choose a disposable folder with a short UTF-8 file. Sign in with ChatGPT in the system browser or use device code sign-in if the account allows it.
+4. Choose a disposable folder. With **+ → New file**, write a short UTF-8 file. Select **Review → Apply**, then reopen it with **+ → Browse files**. This works without an account. For the remaining steps sign in with ChatGPT in the system browser or use device code sign-in if the account allows it.
 5. Ask Codex to change one line. Decline the first proposal and check that the file is unchanged. Repeat, inspect the diff and apply. Verify the result in a separate editor.
 6. Modify the file externally while another edit is pending. The old proposal should fail its pre-write check. Disconnect the folder and confirm it is no longer available.
 

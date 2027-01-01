@@ -207,6 +207,12 @@ final class Tree {
       preview = new String(diff(before, after), UTF_8);
     }
 
+    void checkOriginal(String original) throws IOException {
+      if (original == null && id != null) throw new IOException("That file already exists");
+      if (original != null && (id == null || !Arrays.equals(before, original.getBytes(UTF_8))))
+        throw new IOException("File changed while editing. Copy your changes and reopen it.");
+    }
+
     void apply() throws IOException {
       String current = find(path, false, true);
       if (!java.util.Objects.equals(id, current)
@@ -216,12 +222,16 @@ final class Tree {
       if (id == null) {
         int slash = path.lastIndexOf('/');
         String parent = slash < 0 ? "" : path.substring(0, slash);
+        String file = path.substring(slash + 1);
+        int dot = file.lastIndexOf('.');
+        String mime = dot < 1 ? null : android.webkit.MimeTypeMap.getSingleton()
+            .getMimeTypeFromExtension(file.substring(dot + 1).toLowerCase(java.util.Locale.ROOT));
         uri =
             DocumentsContract.createDocument(
                 resolver,
                 doc(find(parent, true, false)),
-                "application/octet-stream",
-                path.substring(slash + 1));
+                mime == null ? "application/octet-stream" : mime,
+                file);
         if (uri == null) throw new IOException("Creation failed");
       } else uri = doc(id);
       try {

@@ -1,0 +1,24 @@
+name: Linux ARM64 desktop test
+on:
+  push:
+    branches: [desktop-compatibility]
+    paths: ['compat/linux/**', '.github/workflows/desktop-linux.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  desktop:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Check official Linux desktop package and native dependencies
+        run: bash compat/linux/desktop.sh
+      - name: Install on disposable Linux ARM64 runner
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends xvfb xauth x11-utils xdotool dbus-x11 fonts-dejavu-core ./compat/linux/build/chatgpt_arm64.deb
+      - name: Test desktop window and renderer with the stock sandbox
+        run: xvfb-run -a -s '-screen 0 1280x800x24 -nolisten tcp' dbus-run-session -- bash compat/linux/window-test.sh

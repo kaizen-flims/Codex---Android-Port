@@ -32,11 +32,14 @@ def tap(label):
 
 
 adb('pm','grant',pkg,'android.permission.POST_NOTIFICATIONS')
+adb('logcat','-c')
 adb('am','start','-W','-n',pkg+'/.Desktop')
 time.sleep(2)
 tap('Test runtime')
 for _ in range(45):
-    if 'ARM64 CPU and display passed' in adb('logcat','-d','-s','DesktopLab:I'):
+    logs = adb('logcat','-d','-s','DesktopLab:I')
+    if 'Guest exited' in logs or 'failed' in logs: raise RuntimeError(logs)
+    if 'ARM64 CPU and display passed' in logs:
         break
     time.sleep(1)
 else:
@@ -53,7 +56,20 @@ for orientation in ['1','0']:
     node = view('ARM64 CPU and display passed')
     assert node is not None
     assert guest_pid() == pid
-    print('PASS rotation', orientation)
+    geometry = re.search(r'cur=(\d+)x(\d+)',adb('dumpsys','window','displays'))
+    if geometry:
+        w,h=map(int, geometry.groups())
+        assert (w > h) == (orientation == '1')
+        print('PASS rotation', orientation, w, h)
+    else:
+        raise ValueError('Missing rotation dimensions')
+adb('input','keyevent','KEYCODE_HOME')
+time.sleep(3)
+assert guest_pid() == pid
+assert pkg in adb('dumpsys','notification')
+adb('am','start','-W','-n',pkg+'/.Desktop')
+time.sleep(1)
+assert guest_pid() == pid
 tap('Stop')
 time.sleep(2)
 assert view('Test runtime') is not None

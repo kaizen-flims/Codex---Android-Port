@@ -14,18 +14,30 @@ public class Desktop extends Activity {
     Button start, test, stop, keyboard;
     Panel panel;
     boolean active;
+    Bitmap lastImage;
+    int lastGeneration;
     final Runnable refresh = new Runnable() {
         public void run() {
             if (!active) return;
             GuestService service = GuestService.current;
             boolean running = service != null;
-            status.setText(GuestService.status);
-            panel.invalidate();
+            String message = GuestService.status;
+            if (!message.contentEquals(status.getText())) status.setText(message);
+            Bitmap image = running ? service.bitmap : null;
+            int generation = image == null ? 0 : image.getGenerationId();
+            if (lastImage != image || generation != lastGeneration) {
+                lastImage = image;
+                lastGeneration = generation;
+                panel.invalidate();
+            }
             start.setVisibility(running ? View.GONE : View.VISIBLE);
             test.setVisibility(running ? View.GONE : View.VISIBLE);
             stop.setVisibility(running ? View.VISIBLE : View.GONE);
             keyboard.setVisibility(running ? View.VISIBLE : View.GONE);
-            start.setText(new File(getNoBackupFilesDir(),"guest").isDirectory() ? "Boot guest" : "Import local VM");
+            if (!running) {
+                String action = new File(getNoBackupFilesDir(),"guest").isDirectory() ? "Boot guest" : "Import local VM";
+                if (!action.contentEquals(start.getText())) start.setText(action);
+            }
             panel.postDelayed(this, running ? 50 : 300);
         }
     };
@@ -119,7 +131,7 @@ public class Desktop extends Activity {
         }
         public boolean onTouchEvent(MotionEvent e) {
             if (e.getPointerCount()>1) pinched=true;
-            pinch.onTouchEvent(e); gestures.onTouchEvent(e); return true;
+            pinch.onTouchEvent(e); gestures.onTouchEvent(e); invalidate(); return true;
         }
         protected void onSizeChanged(int w,int h,int ow,int oh) { zoom=1; dx=dy=0; }
         protected void onDraw(Canvas c) {

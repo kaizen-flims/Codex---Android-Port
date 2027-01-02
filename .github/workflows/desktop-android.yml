@@ -18,6 +18,10 @@ jobs:
         with:
           distribution: temurin
           java-version: "21"
+      - name: Test display protocol, keyboard and pointer
+        run: |
+          javac -d "$RUNNER_TEMP" compat/android/{src/Rfb,tests/ProtocolTest}.java
+          java -ea -cp "$RUNNER_TEMP" io.kaizen.desktoplab.ProtocolTest
       - uses: android-actions/setup-android@v3
         with:
           packages: platform-tools
@@ -53,6 +57,7 @@ jobs:
           python3 compat/android/smoke.py || {
             adb logcat -d -s DesktopLab:V GuestFixture:V AndroidRuntime:E
             adb shell ps -A -o PID,ARGS | grep -E 'guest|qemu|desktoplab' || true
-            adb shell uiautomator dump /dev/tty
+            adb shell uiautomator dump /data/local/tmp/lab-window.xml
+            adb shell cat /data/local/tmp/lab-window.xml
             exit 1
           }

@@ -12,7 +12,10 @@ def adb(*args):
 
 
 def view(label):
-    doc = adb('uiautomator', 'dump', '/dev/tty')
+    path = '/data/local/tmp/lab-window.xml'
+    adb('rm', '-f', path)
+    adb('uiautomator', 'dump', path)
+    doc = adb('cat', path)
     start, end = doc.find('<hierarchy'), doc.find('</hierarchy>')
     if start < 0 or end < start:
         raise ValueError('Cannot read Android view hierarchy')
@@ -47,10 +50,12 @@ assert pid
 for orientation in ['1','0']:
     adb('wm','user-rotation','lock',orientation)
     time.sleep(2)
-    assert view('ARM64 CPU and display passed') is not None
+    node = view('ARM64 CPU and display passed')
+    assert node is not None
     assert guest_pid() == pid
     print('PASS rotation', orientation)
 tap('Stop')
 time.sleep(2)
 assert view('Test runtime') is not None
+assert guest_pid() is None
 print('PASS ARM64 instructions, Android display transport, rotation and stop')

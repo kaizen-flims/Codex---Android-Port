@@ -29,6 +29,12 @@ run = subprocess.check_call
 lock = root.parent / ('qemu-' + arch + '.json')
 pins = json.loads(lock.read_text())
 shutil.copy(lock, assets / 'runtime.json')
+# Both architectures use the same plain-text US keymap from the matching QEMU data package.
+pins['qemu-common'] = {
+    'url': 'pool/main/q/qemu-common/qemu-common_1:11.1.4_aarch64.deb',
+    'sha256': '0e20a962c928a179fb1e580fb1a66070397186e3d5e26e578c45088f0a6c8690',
+    'files': {}
+}
 
 
 def fetch(item):
@@ -48,6 +54,8 @@ def fetch(item):
         shutil.rmtree(dest)
     run(['dpkg-deb', '-x', pkg, dest])
     prefix = dest / 'data/data/com.termux/files/usr'
+    if name == 'qemu-common':
+        shutil.copyfile(prefix / 'share/qemu/keymaps/en-us', assets / 'en-us')
     results = []
     for soname, file in data['files'].items():
         src = (prefix / file).resolve()
@@ -64,7 +72,12 @@ with ThreadPoolExecutor(6) as pool:
 (assets / 'libraries').write_text('\n'.join(names) + '\n')
 run([ndk / 'clang', '--target=aarch64-none-elf', '-nostdlib', '-fuse-ld=lld',
      '-Wl,-Ttext=0x40080000,--oformat=binary', 'fixture.S', '-o', assets / 'fixture.bin'])
-run([tools / 'aapt2', 'link', '-I', jar, '--manifest', 'AndroidManifest.xml', '-A', assets, '-o', out / 'stage.zip'])
+manifest = Path('AndroidManifest.xml')
+if os.environ.get('DESKTOP_CI') == '1' and abi == 'x86_64':
+    source = manifest.read_text()
+    manifest = out / 'AndroidManifest.xml'
+    manifest.write_text(source.replace('<application ', '<application android:debuggable="true" '))
+run([tools / 'aapt2', 'link', '-I', jar, '--manifest', manifest, '-A', assets, '-o', out / 'stage.zip'])
 run(['javac', '-encoding', 'UTF-8', '-source', '8', '-target', '8', '-bootclasspath',
      str(jar) + ':' + str(tools / 'core-lambda-stubs.jar'), '-d', classes, *Path('src').glob('*.java')])
 run([tools / 'd8', '--min-api', '29', '--lib', jar, '--output', out / 'dex.zip', *classes.glob('**/*.class')])

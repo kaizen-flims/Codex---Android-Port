@@ -1,6 +1,11 @@
 name: Android local VM smoke test
 on:
   workflow_dispatch:
+    inputs:
+      desktop:
+        type: boolean
+        description: Boot an offline, disposable copy of the official Linux desktop
+        default: false
   push:
     branches: [desktop-compatibility]
     paths: ['compat/android/**', 'compat/qemu-*.json', '.github/workflows/desktop-android.yml']
@@ -9,7 +14,9 @@ permissions:
 jobs:
   emulator:
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 60
+    env:
+      FULL_DESKTOP: ${{ inputs.desktop || contains(github.event.head_commit.message, '[desktop-e2e]') }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -30,7 +37,23 @@ jobs:
           sdkmanager 'platforms;android-35' 'build-tools;35.0.0' 'ndk;27.2.12479018' 'emulator' 'system-images;android-35;default;x86_64'
           echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/27.2.12479018" >> "$GITHUB_ENV"
       - name: Build internal desktop host
+        env:
+          DESKTOP_CI: ${{ env.FULL_DESKTOP == 'true' && '1' || '0' }}
         run: python3 compat/android/build.py x86_64
+      - uses: docker/setup-qemu-action@v3
+        if: env.FULL_DESKTOP == 'true'
+        with:
+          platforms: arm64
+          cache-image: false
+      - name: Build ephemeral Linux guest inside this runner
+        if: env.FULL_DESKTOP == 'true'
+        run: |
+          df -h /
+          bash compat/linux/desktop.sh
+          rm -rf compat/linux/build/vendor
+          bash compat/guest/build.sh
+          docker image rm local/desktop-guest
+          df -h /
       - name: Test ARM64 guest execution on Android 15
         run: |
           sudo chgrp "$(id -gn)" /dev/kvm
@@ -44,7 +67,15 @@ jobs:
           printf 'avd.ini.encoding=UTF-8\npath=%s\ntarget=android-35\n' "$ANDROID_AVD_HOME/smoke.avd" > "$ANDROID_AVD_HOME/smoke.ini"
           "$ANDROID_HOME/emulator/emulator" -list-avds | grep -Fx smoke
           "$ANDROID_HOME/emulator/emulator" -accel-check
-          "$ANDROID_HOME/emulator/emulator" @smoke -port 5554 -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader -feature -Vulkan -no-metrics > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          simulation=smoke.py
+          options=()
+          if [[ "$FULL_DESKTOP" == true ]]; then
+            simulation=desktop-test.py
+            sed -i '/^disk.dataPartition.size/d' "$ANDROID_AVD_HOME/smoke.avd/config.ini"
+            echo 'disk.dataPartition.size=12G' >> "$ANDROID_AVD_HOME/smoke.avd/config.ini"
+            options=(-memory 4096 -partition-size 12288)
+          fi
+          "$ANDROID_HOME/emulator/emulator" @smoke "${options[@]}" -port 5554 -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader -feature -Vulkan -no-metrics > "$RUNNER_TEMP/emulator.log" 2>&1 &
           pid=$!
           trap 'tail -80 "$RUNNER_TEMP/emulator.log"; adb emu kill || true' EXIT
           for i in {1..120}; do
@@ -54,7 +85,7 @@ jobs:
           done
           adb shell wm dismiss-keyguard
           adb install --no-incremental compat/android/build/x86_64/DesktopLab-internal.apk
-          python3 compat/android/smoke.py || {
+          python3 -u "compat/android/$simulation" || {
             adb logcat -d -s DesktopLab:V GuestFixture:V AndroidRuntime:E
             adb shell ps -A -o PID,ARGS | grep -E 'guest|qemu|desktoplab' || true
             adb shell uiautomator dump /data/local/tmp/lab-window.xml

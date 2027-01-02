@@ -25,6 +25,7 @@ public final class GuestService extends Service implements Rfb.Screen {
     private File root;
     private boolean fixture;
     private volatile boolean drawn;
+    private boolean renderer;
     private String phase = "";
     static final String STOP = "stop";
     public IBinder onBind(Intent intent) { return null; }
@@ -73,6 +74,9 @@ public final class GuestService extends Service implements Rfb.Screen {
             while ((n = src.read(buf)) != -1) {
                 if (closed || (total += n) > limit) throw new IOException("Import cancelled or file too large");
                 file.write(buf, 0, n);
+                if (limit == (6L << 30) && (total >> 28) != ((total-n) >> 28)) {
+                    update("Importing Linux · " + (total*100/limit) + "%");
+                }
             }
             file.getFD().sync();
         }
@@ -94,7 +98,7 @@ public final class GuestService extends Service implements Rfb.Screen {
                 if (size < 4096 || (disk && size != (6L << 30))) throw new IOException("Wrong guest image size");
                 zip.closeEntry();
             }
-            if (!names.isEmpty() || !stage.renameTo(new File(root, "guest"))) throw new IOException("Incomplete or existing guest");
+            if (closed || !names.isEmpty() || !stage.renameTo(new File(root, "guest"))) throw new IOException("Incomplete or existing guest");
         } finally {
             for (String n : new String[]{"Image","initrd","root.ext4"}) new File(stage,n).delete();
             stage.delete();
@@ -117,17 +121,24 @@ public final class GuestService extends Service implements Rfb.Screen {
         if (fixture) try (InputStream in = getAssets().open("fixture.bin")) {
             copy(in, new File(root, "fixture.bin"), 65536);
         }
+        if (fixture) try (InputStream in = getAssets().open("en-us")) {
+            File keymaps = new File(root, "keymaps");
+            if (!keymaps.isDirectory() && !keymaps.mkdir()) throw new IOException("No keyboard map directory");
+            copy(in, new File(keymaps, "en-us"), 65536);
+        }
         File display = new File(root, "screen.sock");
         display.delete();
         List<String> args = new ArrayList<>(Arrays.asList(new File(lib,"libguest.so").getPath(),
             "-machine","virt","-accel","tcg,thread=multi","-cpu","max","-smp",fixture ? "1" : "2",
             "-m",fixture ? "192" : "2304","-nodefaults","-no-reboot","-display","none","-monitor","none",
-            "-serial","stdio","-nic","none","-vnc","unix:screen.sock","-device","virtio-gpu-device,xres=1280,yres=800",
-            "-device","virtio-tablet-device","-device","virtio-keyboard-device"));
-        if (fixture) Collections.addAll(args, "-kernel","fixture.bin");
+            "-serial","stdio","-nic","none"));
+        if (fixture) Collections.addAll(args, "-L",root.getAbsolutePath(),"-kernel","fixture.bin", "-vnc","unix:screen.sock",
+            "-device","virtio-gpu-device,xres=1280,yres=800");
         else Collections.addAll(args, "-kernel","guest/Image","-initrd","guest/initrd",
             "-append","root=/dev/vda rw rootwait console=ttyAMA0 loglevel=4",
-            "-drive","file=guest/root.ext4,format=raw,if=none,id=disk","-device","virtio-blk-device,drive=disk");
+            "-device","virtio-serial-device","-chardev","socket,id=rfb,path=screen.sock,server=on,wait=off",
+            "-device","virtserialport,chardev=rfb,name=desktop,nr=1",
+            "-drive","file=guest/root.ext4,snapshot=on,format=raw,if=none,id=disk","-device","virtio-blk-device,drive=disk");
         ProcessBuilder builder = new ProcessBuilder(args).directory(root).redirectErrorStream(true);
         builder.environment().put("LD_LIBRARY_PATH",path.getPath() + ":" + lib.getPath());
         builder.environment().put("HOME",root.getPath());
@@ -144,8 +155,11 @@ public final class GuestService extends Service implements Rfb.Screen {
                 if (fixture) Log.i("GuestFixture", line);
                 if (line.contains("LAB_ARM64_CPU_READY") && fixture) {
                     synchronized(this) { phase = "cpu"; reportFixture(); }
-                } else if (!fixture && line.contains("DESKTOP_X11_READY")) update("Linux display ready");
-                else if (!fixture && line.contains("DESKTOP_RENDERER_READY")) update("Desktop window open");
+                } else if (!fixture && line.contains("DESKTOP_LINUX_READY")) update("Linux started · preparing display");
+                else if (!fixture && line.contains("DESKTOP_X11_READY")) update("Linux display ready");
+                else if (!fixture && line.contains("DESKTOP_RENDERER_READY")) {
+                    synchronized(this) { renderer = true; reportDesktop(); }
+                } else if (!fixture && line.contains("DESKTOP_SESSION_FAILED")) update("Linux desktop session failed");
                 else if (!fixture && line.contains("DESKTOP_RENDERER_TIMEOUT")) update("Desktop launch timed out");
             }
         }
@@ -172,7 +186,12 @@ public final class GuestService extends Service implements Rfb.Screen {
         synchronized(b) { b.setPixels(argb,0,w,x,y,w,h); }
     }
     public synchronized void ready() {
-        if (!drawn) { drawn = true; if (fixture) reportFixture(); else update("Display connected · booting Linux"); }
+        if (!drawn) { drawn = true; if (fixture) reportFixture(); else reportDesktop(); }
+    }
+    private void reportDesktop() {
+        if (renderer && drawn) update("Desktop window open");
+        else if (drawn) update("Display connected · opening desktop");
+        else update("Desktop started · waiting for pixels");
     }
     private void reportFixture() {
         if (drawn && phase.equals("cpu")) update("ARM64 CPU and display passed");

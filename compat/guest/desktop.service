@@ -1,12 +1,12 @@
 [Unit]
 Description=Local desktop session
-After=systemd-user-sessions.service dbus.service dev-dri-card0.device
+After=systemd-user-sessions.service dbus.service
 Wants=dbus.service
 [Service]
 ExecStart=/usr/local/bin/start-session
 StandardOutput=journal+console
 StandardError=journal+console
-Restart=on-failure
+Restart=no
 RestartSec=10
 [Install]
 WantedBy=multi-user.target

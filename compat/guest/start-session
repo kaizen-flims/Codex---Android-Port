@@ -1,36 +1,42 @@
 #!/bin/bash
 set -euo pipefail
+trap 'echo DESKTOP_SESSION_FAILED' ERR
 export DISPLAY=:0
 if [ "$(id -u)" = 0 ]; then
-    for i in $(seq 1 90); do test ! -e /dev/dri/card0 || break; sleep 1; done
-    ls -l /dev/dri/
+    echo DESKTOP_LINUX_READY
+    modprobe virtio_console
+    for i in $(seq 1 25); do test ! -c /dev/vport0p1 || break; sleep 1; done
+    ls -l /dev/vport*
+    chown desktop:desktop /dev/vport0p1
+    chmod 600 /dev/vport0p1
     install -d -m 700 -o desktop -g desktop /run/desktop
-    export XAUTHORITY=/run/desktop/Xauthority
-    touch "$XAUTHORITY"
-    xauth -f "$XAUTHORITY" add :0 . "$(mcookie)"
-    chmod 600 "$XAUTHORITY"
-    chown desktop:desktop "$XAUTHORITY"
-    /usr/lib/xorg/Xorg :0 -nolisten tcp -auth "$XAUTHORITY" -noreset -logfile /var/log/Xorg.0.log &
-    server=$!
-    trap 'kill "$server" 2>/dev/null || true; tail -40 /var/log/Xorg.0.log' EXIT
-    for i in $(seq 1 90); do
-        kill -0 "$server" || exit 1
-        if xdpyinfo >/dev/null 2>&1; then break; fi
-        sleep 1
-    done
-    echo DESKTOP_X11_READY
     cd /home/desktop
-    runuser -u desktop -- env HOME=/home/desktop XDG_RUNTIME_DIR=/run/desktop XAUTHORITY="$XAUTHORITY" DISPLAY=:0 dbus-run-session -- "$0"
+    runuser -u desktop -- env HOME=/home/desktop XDG_RUNTIME_DIR=/run/desktop DISPLAY=:0 dbus-run-session -- "$0"
     exit 0
 fi
+export XAUTHORITY=/run/desktop/Xauthority
+umask 077
+touch "$XAUTHORITY"
+xauth -f "$XAUTHORITY" add :0 . "$(mcookie)"
+Xtigervnc :0 -geometry 1280x800 -depth 24 -nolisten tcp -auth "$XAUTHORITY" -noreset \
+    -rfbport -1 -rfbunixpath /run/desktop/rfb -rfbunixmode 0600 -SecurityTypes None \
+    -AcceptCutText=0 -SendCutText=0 &
+server=$!
+for i in $(seq 1 60); do
+    kill -0 "$server"
+    if xdpyinfo >/dev/null 2>&1; then break; fi
+    sleep 1
+done
+xdpyinfo | grep dimensions
+socat -b 65536 OPEN:/dev/vport0p1 UNIX-CONNECT:/run/desktop/rfb &
+echo DESKTOP_X11_READY
 xset s off
-xset -dpms || true
 openbox &
 export LIBGL_ALWAYS_SOFTWARE=1
-/usr/bin/chatgpt &
+/usr/lib/chatgpt/ChatGPT &
 app=$!
 for i in $(seq 1 360); do
-    kill -0 "$app" || exit 1
+    kill -0 "$app"
     for window in $(xdotool search --onlyvisible --pid "$app" 2>/dev/null || true); do
         if xwininfo -id "$window" | grep -Eq 'Width: [0-9]{4}|Width: [4-9][0-9]{2}'; then
             if pgrep -u "$(id -u)" -f '/usr/lib/chatgpt/ChatGPT .*--type=renderer' >/dev/null; then

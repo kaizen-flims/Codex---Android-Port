@@ -39,7 +39,7 @@ with tempfile.TemporaryDirectory() as tmp:
         "--out", signed, root / "aligned.apk")
     run("adb", "install", "-t", str(signed))
     try:
-        outcome = subprocess.check_output(["adb", "shell", "am", "instrument", "-w",
+        outcome = subprocess.check_output(["adb", "shell", "am", "instrument", "-w", "-r",
             "io.kaizen.codex.authcheck/io.kaizen.codex.AuthStoreTest"], text=True, timeout=60)
         print(outcome, flush=True)
         assert "PASS Android Keystore encryption" in outcome and "INSTRUMENTATION_CODE: -1" in outcome

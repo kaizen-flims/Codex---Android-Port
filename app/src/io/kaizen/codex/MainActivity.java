@@ -28,6 +28,7 @@ public final class MainActivity extends Activity implements Engine.Listener {
   final ArrayDeque<Runnable> tools = new ArrayDeque<>();
   Session current;
   Engine engine;
+  ChatAuth auth;
   Engine.Provider provider;
   Gateway link;
   Sheet pairDialog;
@@ -40,10 +41,10 @@ public final class MainActivity extends Activity implements Engine.Listener {
   Glass composer;
   EditText prompt;
   TextView send, folder, account, model, status, title;
-  String authId = "", engineName = "", modelId = "", effort = "", turn = "", error = "";
+  String engineName = "", modelId = "", effort = "", turn = "", error = "";
   boolean night, online, signedIn, busy, login, reviewing;
   int ink, sub, muted, base, panel, accent;
-  Sheet authDialog, reviewDialog;
+  Sheet reviewDialog;
 
   final class Session {
     String thread = "", name = "New thread", draft = "";
@@ -205,6 +206,7 @@ public final class MainActivity extends Activity implements Engine.Listener {
               View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
     root = column();
     nav = new Navigation(this);
+    auth = new ChatAuth(this);
     book = new Notebook(this);
     root.setFocusableInTouchMode(true);
     root.requestFocus();
@@ -366,13 +368,43 @@ public final class MainActivity extends Activity implements Engine.Listener {
     online = false;
     error = "";
     signedIn = false;
-    login = false;
     models.clear();
     modelId = "";
     effort = "";
-    engine = new Engine(this, this, provider);
+    String planToken = provider == null && auth.catalog.length() > 0 ? auth.access() : "";
+    String first = planToken.isEmpty() ? "" : auth.catalog.optJSONObject(0).optString("model");
+    engine = new Engine(this, this, provider, planToken, auth.registration(), first);
     engine.start();
     refresh();
+  }
+
+  boolean engineHasPlan() {
+    return engine != null && !engine.planToken.isEmpty();
+  }
+
+  void invalidateEngineThreads() {
+    for (Session s : sessions) {
+      s.thread = "";
+      s.parts.clear();
+      s.restored = s.transcript.getChildCount() > 0;
+    }
+  }
+
+  void applyPlanModels() {
+    if (provider != null || !engineHasPlan()) return;
+    String preferred = prefs.getString("model", "");
+    models.clear();
+    boolean found = false;
+    for (int i = 0; i < auth.catalog.length(); i++) {
+      JSONObject item = auth.catalog.optJSONObject(i);
+      if (item != null) {
+        models.add(item);
+        if (item.optString("model").equals(preferred)) found = true;
+      }
+    }
+    modelId = found ? preferred : models.isEmpty() ? "" : models.get(0).optString("model");
+    effort = "";
+    signedIn = auth.usable() && !models.isEmpty();
   }
 
   void fresh() {
@@ -446,26 +478,41 @@ public final class MainActivity extends Activity implements Engine.Listener {
 
   void refresh() {
     account.setText(
-        provider != null ? "Provider" : login ? "Signing in…" : signedIn ? "Account" : "Sign in");
+        provider != null
+            ? "Provider"
+            : login ? "Connecting…" : auth.connected() ? "Account" : "Sign in");
     String project = tree == null ? "Choose a folder" : tree.title;
     folder.setText(project + "  ⌄");
     folder.setContentDescription(project);
     String label = modelId.isEmpty() ? "Default model" : modelId;
+    if (provider == null && auth.plan())
+      for (JSONObject m : models)
+        if (modelId.equals(m.optString("model"))) label = m.optString("displayName", modelId);
     model.setText(label + (effort.isEmpty() ? "" : "  ·  " + effort) + "  ⌄");
     icon(send, busy ? "stop" : "up", base, 23);
     send.setTextSize(busy ? 16 : 24);
     send.setContentDescription(busy ? "Stop" : "Send");
+    boolean usePlan = provider == null && signedIn && auth.plan() && online;
+    status.setContentDescription(usePlan ? "Manage ChatGPT usage" : "Engine details");
+    status.setOnClickListener(
+        v -> {
+          if (usePlan) auth.usage();
+          else details();
+        });
     status.setText(
         !error.isEmpty()
             ? "Engine offline  ·  Tap to retry"
             : !online
                 ? "Starting local engine…"
-                : busy
-                    ? "Working  ·  " + (tree == null ? "No folder" : tree.title)
-                    : "Local  ·  "
-                        + (tree == null ? "No folder" : tree.title)
-                        + "  ·  "
-                        + (night ? "Dark" : "Light"));
+                : usePlan && !busy
+                    ? "Using ChatGPT plan  ·  Manage usage"
+                    : busy
+                        ? "Working  ·  " + (tree == null ? "No folder" : tree.title)
+                        : "Local  ·  "
+                            + (tree == null ? "No folder" : tree.title)
+                            + "  ·  "
+                            + (night ? "Dark" : "Light")
+                            + (provider == null && auth.plan() ? "  ·  Connecting plan" : ""));
   }
 
   void gatewayMenu() {
@@ -477,7 +524,7 @@ public final class MainActivity extends Activity implements Engine.Listener {
           .present();
       return;
     }
-    if (busy || login) {
+    if (busy || login || auth.working()) {
       toast("Finish the current request first");
       return;
     }
@@ -534,6 +581,7 @@ public final class MainActivity extends Activity implements Engine.Listener {
     provider = next;
     book.restore();
     start();
+    if (provider == null) auth.ensureReady(false);
   }
 
   EditText field(LinearLayout panel, String hint, boolean secret) {
@@ -719,7 +767,7 @@ public final class MainActivity extends Activity implements Engine.Listener {
   }
 
   void confirmReset(Runnable r) {
-    if (busy) {
+    if (busy || login || auth.working()) {
       toast("Finish the current task first");
       return;
     }
@@ -730,7 +778,7 @@ public final class MainActivity extends Activity implements Engine.Listener {
     Sheet box =
         dialog("Codex for Android")
             .setMessage(
-                "0.2.0 preview   /   "
+                "0.3.0 preview   /   "
                     + Build.SUPPORTED_ABIS[0]
                     + "\n\n"
                     + (error.isEmpty() ? (online ? engineName : "Starting Rust engine…") : error)
@@ -819,7 +867,35 @@ public final class MainActivity extends Activity implements Engine.Listener {
       refresh();
       return;
     }
-    checkAccount();
+    if (engineHasPlan()) {
+      applyPlanModels();
+      // Use the account's catalog for availability; the engine catalog supplies optional effort
+      // controls.
+      engine.request(
+          "model/list",
+          obj(),
+          r -> {
+            JSONArray bundled = r.optJSONArray("data");
+            if (bundled != null)
+              for (JSONObject item : models) {
+                for (int i = 0; i < bundled.length(); i++) {
+                  JSONObject b = bundled.optJSONObject(i);
+                  if (b != null && item.optString("model").equals(b.optString("model"))) {
+                    try {
+                      item.put(
+                          "supportedReasoningEfforts", b.optJSONArray("supportedReasoningEfforts"));
+                    } catch (JSONException ignored) {
+                    }
+                    break;
+                  }
+                }
+              }
+            refresh();
+          });
+      refresh();
+      return;
+    }
+    signedIn = false;
     engine.request(
         "model/list",
         obj(),
@@ -841,21 +917,11 @@ public final class MainActivity extends Activity implements Engine.Listener {
         });
   }
 
-  void checkAccount() {
-    if (provider != null) return;
-    engine.request(
-        "account/read",
-        obj(),
-        r -> {
-          signedIn = r.optJSONObject("account") != null;
-          refresh();
-        });
-  }
-
   public void failed(String reason) {
     disconnect();
     error = reason;
-    online = busy = login = false;
+    online = busy = false;
+    signedIn = false;
     refresh();
     details();
   }
@@ -865,89 +931,7 @@ public final class MainActivity extends Activity implements Engine.Listener {
       gatewayMenu();
       return;
     }
-    if (!online) {
-      details();
-      return;
-    }
-    if (busy) {
-      toast("Finish the current turn first");
-      return;
-    }
-    if (signedIn) {
-      dialog("Signed in")
-          .setMessage("Signing out clears the current project’s saved threads and drafts.")
-          .setNegativeButton("Cancel", null)
-          .setPositiveButton(
-              "Sign out",
-              (d, i) ->
-                  engine.request(
-                      "account/logout",
-                      obj(),
-                      r -> {
-                        signedIn = false;
-                        book.clear();
-                        start();
-                      }))
-          .present();
-    } else if (login) {
-      if (authDialog != null) authDialog.show();
-      else toast("Waiting for the browser…");
-    } else
-      dialog("Sign in to Codex")
-          .setMessage(
-              "Use ChatGPT in your browser. If the browser can’t return to the app, try device code"
-                  + " sign-in.")
-          .setPositiveButton("Browser", (d, i) -> login(false))
-          .setNeutralButton("Device code", (d, i) -> login(true))
-          .setNegativeButton("Cancel", null)
-          .present();
-  }
-
-  void login(boolean device) {
-    login = true;
-    refresh();
-    engine.request(
-        "account/login/start",
-        obj("type", device ? "chatgptDeviceCode" : "chatgpt"),
-        r -> {
-          authId = r.optString("loginId");
-          Uri url = Uri.parse(r.optString(device ? "verificationUrl" : "authUrl"));
-          if (!"https".equals(url.getScheme()) || !"auth.openai.com".equals(url.getHost())) {
-            cancelLogin();
-            toast("Unrecognized sign-in address");
-            return;
-          }
-          Runnable open =
-              () -> {
-                try {
-                  startActivity(new Intent(Intent.ACTION_VIEW, url));
-                } catch (ActivityNotFoundException e) {
-                  toast("No web browser available");
-                }
-              };
-          authDialog =
-              dialog(device ? "Device sign-in" : "Continue in your browser")
-                  .setMessage(
-                      device
-                          ? "Enter this code only on auth.openai.com. Never share it.\n\n"
-                              + r.optString("userCode")
-                          : "Return to Codex once you have signed in.")
-                  .setPositiveButton("Open browser", null)
-                  .setNegativeButton("Cancel", (d, i) -> cancelLogin())
-                  .prepared();
-          authDialog.setOnCancelListener(d -> cancelLogin());
-          authDialog.show();
-          authDialog.getButton(-1).setOnClickListener(v -> open.run());
-          if (!device) open.run();
-        });
-  }
-
-  void cancelLogin() {
-    if (!authId.isEmpty()) engine.request("account/login/cancel", obj("loginId", authId), r -> {});
-    login = false;
-    authId = "";
-    authDialog = null;
-    refresh();
+    auth.menu();
   }
 
   void clearSessions() {
@@ -1217,6 +1201,17 @@ public final class MainActivity extends Activity implements Engine.Listener {
       engine.request("turn/interrupt", obj("threadId", current.thread, "turnId", turn), r -> {});
       return;
     }
+    if (provider == null && auth.working()) {
+      toast("Finishing ChatGPT connection. Your draft is saved.");
+      return;
+    }
+    if (provider == null
+        && auth.plan()
+        && (!auth.usable() || !engineHasPlan() || auth.catalog.length() == 0)) {
+      auth.ensureReady(true);
+      toast("Connecting your ChatGPT plan. Your draft is saved.");
+      return;
+    }
     if (!signedIn) {
       nav.offline();
       return;
@@ -1245,6 +1240,14 @@ public final class MainActivity extends Activity implements Engine.Listener {
   }
 
   void begin(String text) {
+    if (!online
+        || !signedIn
+        || (provider == null && (auth.working() || !auth.usable() || !engineHasPlan()))) {
+      toast("Connect your account before sending. Your draft is saved.");
+      disconnect();
+      if (provider == null) auth.ensureReady(true);
+      return;
+    }
     busy = true;
     refresh();
     if (current.thread.isEmpty())
@@ -1269,6 +1272,14 @@ public final class MainActivity extends Activity implements Engine.Listener {
   }
 
   void submit(String query) {
+    if (provider == null && (!auth.usable() || !engineHasPlan())) {
+      busy = false;
+      refresh();
+      disconnect();
+      toast("Session needs renewal. Your draft is saved.");
+      auth.ensureReady(true);
+      return;
+    }
     if (!receiving && prompt.getText().toString().trim().equals(query)) prompt.setText("");
     userLine(query);
     sendRequest(query);
@@ -1328,10 +1339,6 @@ public final class MainActivity extends Activity implements Engine.Listener {
     JSONObject problem = msg.optJSONObject("error");
     if (problem != null) {
       String reason = problem.optString("message", "Request failed");
-      if (login) {
-        login = false;
-        authId = "";
-      }
       if (busy) {
         line(reason, 14, accent);
         finishTurn();
@@ -1351,23 +1358,6 @@ public final class MainActivity extends Activity implements Engine.Listener {
         tools.add(() -> callTool(msg.opt("id"), call));
         nextTool();
       } else engine.unsupported(msg.opt("id"));
-      return;
-    }
-    if (method.equals("account/login/completed")) {
-      if (!authId.isEmpty() && !authId.equals(p.optString("loginId"))) return;
-      login = false;
-      authId = "";
-      if (authDialog != null) {
-        authDialog.dismiss();
-        authDialog = null;
-      }
-      if (!p.optBoolean("success")) toast(p.optString("error", "Sign-in did not complete"));
-      checkAccount();
-      refresh();
-      return;
-    }
-    if (method.equals("account/updated")) {
-      checkAccount();
       return;
     }
     if (!busy || !current.thread.equals(p.optString("threadId"))) return;
@@ -1400,12 +1390,24 @@ public final class MainActivity extends Activity implements Engine.Listener {
         break;
       case "turn/completed":
         if (t != null && t.optJSONObject("error") != null)
-          line(t.optJSONObject("error").optString("message"), 14, accent);
+          reportTurnError(t.optJSONObject("error"));
         else if (t != null && "interrupted".equals(t.optString("status")))
           line("Stopped", 13, muted);
         finishTurn();
         break;
     }
+  }
+
+  private void reportTurnError(JSONObject problem) {
+    String detail = problem.optString("message", "Request failed");
+    line(detail, 14, accent);
+    if (provider == null
+        && auth.plan()
+        && problem.toString().contains("subscription_sharing_usage_limit_exceeded"))
+      dialog("ChatGPT usage limit")
+          .setMessage("Review your ChatGPT plan or this app’s limit in usage settings.")
+          .setPositiveButton("Manage usage", (d, i) -> auth.usage())
+          .show();
   }
 
   void nextTool() {
@@ -1532,6 +1534,12 @@ public final class MainActivity extends Activity implements Engine.Listener {
   }
 
   @Override
+  protected void onResume() {
+    super.onResume();
+    if (auth != null && provider == null) auth.ensureReady(false);
+  }
+
+  @Override
   protected void onPause() {
     if (book != null) book.save();
     super.onPause();
@@ -1540,6 +1548,7 @@ public final class MainActivity extends Activity implements Engine.Listener {
   @Override
   protected void onDestroy() {
     for (Sheet sheet : new ArrayList<>(windows)) sheet.closeNow();
+    if (auth != null) auth.close();
     if (book != null) book.close();
     disconnect();
     if (engine != null) engine.close();

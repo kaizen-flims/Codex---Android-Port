@@ -22,13 +22,13 @@
 </p>
 
 > [!NOTE]
-> **0.2.0 preview · Android 10+** — Experimental, locally signed test builds. [Build and verify the APK](./BUILD.md).
+> **0.3.0 preview · Android 10+** — Experimental, locally signed test builds. [Build and verify the APK](./BUILD.md).
 
 ## The workspace
 
 Choose a project folder and tap **+ → Browse files** to open the local editor, or **+ → New file** to start a file offline. Tap **Review** to see a line diff before saving. Use a disposable project while testing.
 
-ChatGPT sign-in remains experimental and can fail during token exchange. You can use the offline tools without an account, connect a [compatible HTTPS provider](./GATEWAY.md) or send a task to a paired computer. **Ask Codex** in the editor adds a reference to the saved file to your draft. You decide when to send it. The Android host asks before writing.
+Sign in with an eligible ChatGPT account through OpenAI’s [open-source OAuth integration](https://developers.openai.com/siwc/token-sharing-open-source). Continue in your system browser, review the requested plan permissions and return to Codex. The model catalog comes from your authorized account. [Authentication guide](./AUTH.md). You can also use the offline tools without an account, connect a [compatible HTTPS provider](./GATEWAY.md) or send a task to a paired computer. **Ask Codex** in the editor adds a reference to the saved file to your draft. You decide when to send it. The Android host asks before writing.
 
 The phone runs the Rust [Codex App Server](https://github.com/openai/codex/tree/main/codex-rs/app-server) locally. Model requests require internet and may send project text and your custom instructions to OpenAI or your chosen provider. No separate Termux installation or paired computer is required.
 
@@ -54,7 +54,7 @@ Recent messages and drafts are saved in app-private storage by default. Reopenin
 
 | Area | In this preview | Still to do |
 | --- | --- | --- |
-| Engine | Bundled Codex 0.180.0, model picker, reasoning controls, streaming and stop | Verify live account flows across devices |
+| Engine | Bundled Codex 0.180.0, model picker, reasoning controls, streaming and stop | Verify live account consent and first inference across devices |
 | Workspace | Scoped files, text search, local editor, diff review and session reverts | Larger projects, Git and scoped command execution |
 | Interface | Saved threads, animated drawer, floating model picker, light and dark themes | Adaptive desktop panes and visual parity |
 | Connections | Private engine channel, [paired tasks and HTTPS providers](./GATEWAY.md) | Physical USB, SSH and live provider tests |

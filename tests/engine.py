@@ -10,12 +10,14 @@ import tempfile
 import threading
 
 requests = []
+headers = []
 
 
 class Server(http.server.BaseHTTPRequestHandler):
     def do_POST(self):
         request = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         requests.append(request)
+        headers.append((self.path, self.headers.get("Authorization")))
         key = str(len(requests))
         events = [{"type": "response.created", "response": {"id": key}}]
         if len(requests) == 1:
@@ -72,6 +74,9 @@ with tempfile.TemporaryDirectory() as tmp:
 name = "Local test"
 base_url = "http://127.0.0.1:{server.server_port}/v1"
 wire_api = "responses"
+env_key = "ACCESS_TOKEN"
+requires_openai_auth = false
+supports_websockets = false
 """)
     env = dict(
         PATH=os.environ["PATH"],
@@ -79,6 +84,7 @@ wire_api = "responses"
         CODEX_HOME=str(home),
         SHELL="/bin/sh",
         RUST_LOG="error",
+        ACCESS_TOKEN="local-fixture-only",
     )
     with subprocess.Popen(
         sys.argv[1:], env=env, text=True, stdin=subprocess.PIPE, stdout=subprocess.PIPE
@@ -163,6 +169,10 @@ wire_api = "responses"
             assert len(requests) == 2 and "README.md" in json.dumps(
                 requests[1]["input"]
             )
+            assert all(path == "/v1/responses" and token == "Bearer local-fixture-only" for path, token in headers), headers
+            assert all(r.get("store") is False and r.get("stream") is True for r in requests)
+            assert all("previous_response_id" not in r for r in requests)
+            print("PASS: configured provider credential, HTTP streaming and non-stored responses")
             print(
                 "PASS: initialization, signed-out state, models, isolated thread, tool, streaming and completion"
             )

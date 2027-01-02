@@ -278,16 +278,21 @@ final class Navigation {
       return;
     }
     if (!idle()) return;
+    if (a.auth.plan() && (!a.engineHasPlan() || a.auth.catalog.length() == 0)) {
+      a.auth.ensureReady(true);
+      return;
+    }
     if (a.models.isEmpty()) {
       a.toast("Waiting for the model list");
       return;
     }
     Sheet d = a.dialog("Select model").popup(a.model);
-    d.option(
-        "Default model",
-        "Use the engine recommendation",
-        a.modelId.isEmpty(),
-        () -> setModel("", ""));
+    if (!a.auth.plan())
+      d.option(
+          "Default model",
+          "Use the engine recommendation",
+          a.modelId.isEmpty(),
+          () -> setModel("", ""));
     for (JSONObject item : a.models) {
       String id = item.optString("model");
       if (id.isEmpty()) continue;
@@ -361,7 +366,15 @@ final class Navigation {
   void settings() {
     if (!idle()) return;
     Sheet s = a.dialog("Settings").page();
-    s.section("Workspace")
+    s.section("Account")
+        .item(
+            "chat",
+            "ChatGPT account",
+            a.auth.connected() ? a.auth.email() : "Sign in",
+            a::accountMenu)
+        .item("gateway", "Manage ChatGPT usage", "Plan and app limits", a.auth::usage)
+        .divider()
+        .section("Workspace")
         .item(
             "folder",
             "Project folder",
@@ -391,7 +404,7 @@ final class Navigation {
         .item("shield", "Data & permissions", "Saved threads and agent writes", this::privacy)
         .divider()
         .section("About")
-        .item("about", "Engine and credits", "Codex for Android 0.2.0", a::details)
+        .item("about", "Engine and credits", "Codex for Android 0.3.0", a::details)
         .item("file", "Open-source licenses", null, a::licenses)
         .show();
   }
@@ -537,7 +550,7 @@ final class Navigation {
         .item(
             "terminal", "Local commands", "Notes, files and search without a model", this::commands)
         .item("gateway", "Gateway", "Use a computer or your own provider", a::gatewayMenu)
-        .item("chat", "Sign in", "Experimental ChatGPT connection", a::accountMenu)
+        .item("chat", "Sign in", "Use your eligible ChatGPT plan", a::accountMenu)
         .show();
   }
 

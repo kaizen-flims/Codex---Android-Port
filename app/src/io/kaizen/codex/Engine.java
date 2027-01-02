@@ -93,9 +93,41 @@ final class Engine {
   }
 
   final Provider provider;
+  final String planToken, planClient, planModel;
 
-  Engine(Context c, Listener l, Provider provider) {
+  private void configurePlan(ProcessBuilder pb) {
+    pb.environment().put("ACCESS_TOKEN", planToken);
+    Collections.addAll(
+        pb.command(),
+        "-c",
+        "model_provider=\"openai_chatgpt_plan\"",
+        "-c",
+        "model=\"" + planModel + "\"",
+        "-c",
+        "model_providers.openai_chatgpt_plan.name=\"ChatGPT plan\"",
+        "-c",
+        "model_providers.openai_chatgpt_plan.base_url=\"https://api.openai.com/v1\"",
+        "-c",
+        "model_providers.openai_chatgpt_plan.env_key=\"ACCESS_TOKEN\"",
+        "-c",
+        "model_providers.openai_chatgpt_plan.wire_api=\"responses\"",
+        "-c",
+        "model_providers.openai_chatgpt_plan.requires_openai_auth=false",
+        "-c",
+        "model_providers.openai_chatgpt_plan.supports_websockets=false");
+  }
+
+  Engine(
+      Context c,
+      Listener l,
+      Provider provider,
+      String planToken,
+      String planClient,
+      String planModel) {
     this.provider = provider;
+    this.planToken = planToken;
+    this.planClient = planClient;
+    this.planModel = planModel;
     context = c.getApplicationContext();
     client = l;
   }
@@ -107,7 +139,12 @@ final class Engine {
   private void run() {
     StringBuilder diagnostics = new StringBuilder();
     try {
-      File home = new File(context.getNoBackupFilesDir(), provider == null ? "engine" : "provider");
+      File home =
+          new File(
+              context.getNoBackupFilesDir(),
+              provider != null
+                  ? "provider"
+                  : !planToken.isEmpty() ? "plan-" + planClient : "offline");
       File tmp = new File(context.getCacheDir(), "tmp");
       File libs = new File(context.getCacheDir(), "links");
       File cwd = new File(context.getFilesDir(), "session");
@@ -140,6 +177,7 @@ final class Engine {
               new File(bin, "libcodex.so").getPath(), "app-server", "--listen", "stdio://");
       pb.directory(cwd);
       if (provider != null) provider.configure(pb);
+      else if (!planToken.isEmpty()) configurePlan(pb);
       Map<String, String> env = pb.environment();
       env.put("HOME", context.getNoBackupFilesDir().getPath());
       env.put("CODEX_HOME", home.getPath());
@@ -182,7 +220,13 @@ final class Engine {
                 "initialize",
                 obj(
                     "clientInfo",
-                    obj("name", "kaizen_android", "title", "Kaizen Android", "version", "0.2.0"),
+                    obj(
+                        "name",
+                        OAuth.NAME,
+                        "title",
+                        "Codex for Android by Kaizen",
+                        "version",
+                        "0.3.0"),
                     "capabilities",
                     obj("experimentalApi", true)),
                 r -> {

@@ -30,6 +30,7 @@ jobs:
       - name: Build and verify
         run: |
           python3 tests/pairing.py
+          python3 tests/auth.py
           python3 scripts/build.py x86_64
           python3 tests/apk.py build/x86_64/Codex-*.apk
       - name: Start Android 15 and open a local Codex thread

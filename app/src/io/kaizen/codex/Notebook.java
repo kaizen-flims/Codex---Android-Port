@@ -38,10 +38,10 @@ final class Notebook {
   }
 
   String scope() {
-    return Engine.array(
-            a.tree == null ? "" : a.tree.root.toString(),
-            a.provider == null ? "" : a.provider.endpoint)
-        .toString();
+    String folder = a.tree == null ? "" : a.tree.root.toString();
+    if (a.provider == null && !a.auth.registration().isEmpty())
+      return Engine.array(folder, "chatgpt-plan", a.auth.registration()).toString();
+    return Engine.array(folder, a.provider == null ? "" : a.provider.endpoint).toString();
   }
 
   static String shortTitle(String text) {

@@ -210,7 +210,7 @@ if not key.exists():
             "CN=Android Debug,O=Kaizen,C=IN",
         ]
     )
-apk = out / "Codex-Android-0.2.0-preview.1.apk"
+apk = out / "Codex-Android-0.3.0-preview.1.apk"
 run(
     [
         tools / "apksigner",

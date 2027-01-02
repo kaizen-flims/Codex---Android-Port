@@ -210,7 +210,25 @@ def navigation_test():
     print("PASS local notes, theme, restart and thread search", flush=True)
 
 
+def auth_ui_test():
+    adb("shell", "input", "keyevent", "BACK")
+    wait("Account", "content-desc")
+    wait("Continue with ChatGPT", click=False)
+    screenshot("account")
+    wait("Continue with ChatGPT")
+    # Bring the original activity to the front. No real account sign-in or consent.
+    time.sleep(2)
+    adb("shell", "am", "start", "-W", "--activity-reorder-to-front", "-n", "io.kaizen.codex/.MainActivity")
+    wait("Continue in your browser", click=False)
+    screenshot("auth")
+    wait("Cancel")
+    wait("Sign in", click=False)
+    wait("On this device", click=False)
+    print("PASS official browser handoff, cancel and local history")
+
+
 if os.getenv("GITHUB_ACTIONS") == "true":
     storage_test()
     gateway_test()
     navigation_test()
+    auth_ui_test()

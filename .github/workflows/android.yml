@@ -56,6 +56,7 @@ jobs:
           done
           adb shell wm dismiss-keyguard
           adb install --no-incremental build/x86_64/Codex-*.apk
+          python3 tests/android_auth.py
           python3 tests/device.py || { adb exec-out screencap -p > build/screen-failure.png; adb logcat -d -s AndroidRuntime:E; adb shell uiautomator dump /dev/tty; exit 1; }
       - name: Keep the clean emulator screenshots for inspection
         if: always()

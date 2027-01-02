@@ -211,7 +211,10 @@ def navigation_test():
 
 
 def auth_ui_test():
-    adb("shell", "input", "keyevent", "BACK")
+    # Reopen to dismiss the search keyboard and all temporary sheets deterministically.
+    adb("shell", "am", "force-stop", "io.kaizen.codex")
+    adb("shell", "am", "start", "-W", "-n", "io.kaizen.codex/.MainActivity")
+    wait("On this device", click=False)
     wait("Account", "content-desc")
     wait("Continue with ChatGPT", click=False)
     screenshot("account")

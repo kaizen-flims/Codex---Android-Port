@@ -23,6 +23,6 @@ If no plan permission was granted, identity sign-in can succeed while inference 
 
 ## Verification and limitations
 
-`python3 tests/auth.py` generates disposable OAuth identities and tests loopback delivery, invalid state/host/path, duplicate parameters, authorization cancellation, registration mismatches, signature and claim validation, scope gating, refresh records and catalog filtering. `tests/engine.py` tests local app-server streaming and tool calls with a fake bearer credential. Android emulator smoke tests exercise the account sheet and cancellation without authorizing an account.
+`python3 tests/auth.py` generates disposable OAuth identities and tests loopback delivery, invalid state/host/path, duplicate parameters, authorization cancellation, registration mismatches, signature and claim validation, scope gating, refresh records and catalog filtering. `tests/engine.py` tests local app-server streaming and tool calls with a fake bearer credential. Android emulator smoke tests exercise the account sheet and cancellation without authorizing an account. The separate test-only instrumentation package verifies Android Keystore encryption and reopening a signed-out registration.
 
 These tests do not verify that OpenAI will authorize a specific account or accept a live inference request. Test the five steps above on a physical phone. Account and model availability are controlled by OpenAI. If Android kills the app while the browser is open, restart sign-in to obtain a new callback.
